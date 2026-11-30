@@ -78,7 +78,13 @@ function normalizeSiteSettings(settings) {
     contact: {
       email: settings.contact?.email || [],
       phoneNumber: settings.contact?.phoneNumber || [],
-      address: settings.contact?.address || [],
+      address: {
+        streetAddress: settings.contact?.address?.streetAddress || "",
+        addressLocality: settings.contact?.address?.addressLocality || "",
+        addressRegion: settings.contact?.address?.addressRegion || "",
+        postalCode: settings.contact?.address?.postalCode || "",
+        addressCountry: settings.contact?.address?.addressCountry || "",
+      },
     },
   };
 }

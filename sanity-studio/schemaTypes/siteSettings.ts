@@ -197,10 +197,39 @@ export const siteSettings = defineType({
         }),
         defineField({
           name: "address",
-          title: "Address Lines",
-          description: "Add each address line separately.",
-          type: "array",
-          of: [{ type: "string" }],
+          title: "Postal Address",
+          type: "object",
+          fields: [
+            defineField({
+              name: "streetAddress",
+              title: "Street Address",
+              description: "Building, street name, floor, or landmark.",
+              type: "string",
+            }),
+            defineField({
+              name: "addressLocality",
+              title: "City / Town",
+              description: "The city or town.",
+              type: "string",
+            }),
+            defineField({
+              name: "addressRegion",
+              title: "State / Region",
+              description: "The state, province, or region.",
+              type: "string",
+            }),
+            defineField({
+              name: "postalCode",
+              title: "Postal Code",
+              type: "string",
+            }),
+            defineField({
+              name: "addressCountry",
+              title: "Country",
+              description: "Use the full country name, e.g. India.",
+              type: "string",
+            }),
+          ],
         }),
       ],
     }),

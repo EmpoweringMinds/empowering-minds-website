@@ -568,7 +568,13 @@ export const siteSettingsQuery = `
     contact {
       email,
       phoneNumber,
-      address
+      address {
+        streetAddress,
+        addressLocality,
+        addressRegion,
+        postalCode,
+        addressCountry
+      }
     }
   }
 `;
