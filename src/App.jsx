@@ -7,6 +7,7 @@ import Footer from "./components/common/Footer";
 import Navbar from "./components/common/Navbar";
 import WhatsAppFloat from "./components/common/WhatsAppFloat";
 import Home from "./pages/Home";
+import OrganizationSchema from "./components/common/OrganizationSchema";
 
 import { useSiteSettings } from "./cms/useSiteSettings";
 
@@ -33,6 +34,9 @@ function App() {
 
   return (
     <div className="min-h-screen bg-[var(--color-background)] text-[var(--color-text-primary)]">
+      {siteSettings && (
+      <OrganizationSchema siteSettings={siteSettings} />
+      )}
       <Navbar data={siteSettings} />
 
       <ScrollToTop />
