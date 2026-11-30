@@ -9,6 +9,7 @@ import TestimonialSection from "../components/sections/TestimonialSection";
 import AboutHero from "../components/about/AboutHero";
 import AboutPageCTA from "../components/about/AboutPageCTA";
 import PageLoading from "../components/ui/PageLoading";
+import SEO from "../components/common/SEO";
 
 
 
@@ -40,6 +41,13 @@ const { aboutPage, loading, error } = useAboutPage();
     }
   return (
     <main className="academy-theme">
+        {aboutPage?.seo && (<SEO 
+            title={aboutPage.seo.metaTitle}
+            description={aboutPage.seo.metaDescription}
+            image={aboutPage.seo.ogImage}
+            noIndex={aboutPage.seo.noIndex}
+            path="/about"
+        />)}
       <AboutHero data={aboutPage.hero}/>
       <WhoWeAre data={aboutPage.introduction}/>
       <FoundationsSection data={aboutPage.foundations}/>

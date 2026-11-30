@@ -9,6 +9,7 @@ import { useSearchParams } from "react-router-dom";
 import { serviceGroups } from "../data/siteContent";
 import { useContactPage } from "../cms/useContactPage";
 import PageLoading from "../components/ui/PageLoading";
+import SEO from "../components/common/SEO";
 
 export default function Contact({siteSettings}) {
       const { contactPage, loading: pageLoading, error: pageError } = useContactPage();
@@ -234,6 +235,13 @@ export default function Contact({siteSettings}) {
     const {finalCTA} = contactPage
     return (
         <main className="academy-theme">
+          {contactPage?.seo && (<SEO 
+            title={contactPage.seo.metaTitle}
+            description={contactPage.seo.metaDescription}
+            image={contactPage.seo.ogImage}
+            noIndex={contactPage.seo.noIndex}
+            path="/contact"
+          />)}
             <ContactHero data={contactPage.hero}/>
             <ContactInformation data={contactPage.contactInformation} contact={siteSettings?.contact}/>
             <ContactForm

@@ -8,6 +8,7 @@ import { useTrainersPage } from "../cms/useTrainersPage";
 
 import TestimonialSection from "../components/sections/TestimonialSection";
 import CTASection from "../components/ui/CTASection";
+import SEO from "../components/common/SEO";
 
 import PageLoading, {
   TrainerGridSkeleton,
@@ -52,6 +53,13 @@ export default function Trainer() {
 
   return (
     <main className="academy-theme">
+      {trainersPage?.seo && (<SEO 
+        title={trainersPage.seo.metaTitle}
+        description={trainersPage.seo.metaDescription}
+        image={trainersPage.seo.ogImage}
+        noIndex={trainersPage.seo.noIndex}
+        path="/trainers"
+      />)}
 
       {/* Page hero */}
       <TrainersHero data={hero} />

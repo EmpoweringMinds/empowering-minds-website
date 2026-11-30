@@ -240,14 +240,14 @@ export const homePage = defineType({
           name: "metaTitle",
           title: "Meta Title",
           type: "string",
-          validation: (rule) => rule.max(60),
+          validation: (rule) => rule.max(100),
         }),
         defineField({
           name: "metaDescription",
           title: "Meta Description",
           type: "text",
           rows: 3,
-          validation: (rule) => rule.max(160),
+          validation: (rule) => rule.max(200),
         }),
         defineField({
           name: "ogImage",

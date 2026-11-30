@@ -6,6 +6,7 @@ import ProgramsByAudience from "../components/programs/ProgramsByAudience";
 import ProgramsCTA from "../components/programs/ProgramsCTA";
 import ProgramsHero from "../components/programs/ProgramsHero";
 import PageLoading from "../components/ui/PageLoading";
+import SEO from "../components/common/SEO";
 
 export default function Programs() {
   const { programsPage, loading, error } = useProgramsPage();
@@ -35,6 +36,13 @@ export default function Programs() {
   }
   return (
       <main className="academy-theme">
+        {programsPage?.seo &&(<SEO 
+          title={programsPage.seo.metaTitle}
+          description={programsPage.seo.metaDescription}
+          image={programsPage.seo.ogImage}
+          noIndex={programsPage.seo.noIndex}
+          path="/programs"
+        />)}
         <ProgramsHero data={programsPage.hero}/>
         <DevelopmentAreas data={programsPage.developmentAreas}/>
         <ProgramsByAudience data={programsPage.programsByAudience}/>

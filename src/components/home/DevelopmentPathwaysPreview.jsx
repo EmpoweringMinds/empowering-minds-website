@@ -146,15 +146,15 @@ export default function DevelopmentPathwaysPreview({ data }) {
           sm:gap-5
           lg:grid-cols-[1.2fr_0.8fr] lg:items-center
         ">
+          <FadeIn>
           {cards.map((card, index) => (
-            <FadeIn>
               <PathwayCard
                 key={card.number || card.title || index}
                 card={card}
                 featured={index === 0}
               />
-            </FadeIn>
           ))}
+          </FadeIn>
         </div>
       </div>
     </section>

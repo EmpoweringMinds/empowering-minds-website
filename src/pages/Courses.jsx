@@ -11,6 +11,7 @@ import LearningFormats from "../components/courses/LearningFormats";
 import CoursesCTA from "../components/courses/CoursesCTA";
 import FlexibleLearningOptions from "../components/courses/FlexibleLearningOptions";
 import PageLoading from "../components/ui/PageLoading";
+import SEO from "../components/common/SEO";
 
 export default function Courses() {
   const { coursesPage, loading, error } = useCoursesPage();
@@ -43,6 +44,13 @@ export default function Courses() {
 
   return (
     <main className="academy-theme">
+      {coursesPage?.seo && (<SEO 
+        title={coursesPage.seo.metaTitle}
+        description={coursesPage.seo.metaDescription}
+        image={coursesPage.seo.ogImage}
+        noIndex={coursesPage.seo.noIndex}
+        path="/courses"
+      />)}
       <CoursesHero data={coursesPage.hero} />
       <CoursesIntroduction data={coursesPage.introduction} />
       <DevelopmentAreas data={coursesPage.developmentAreas} />

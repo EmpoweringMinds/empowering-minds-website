@@ -13,6 +13,7 @@ import HomepageFinalCTA from "../components/home/HomepageFinalCTA";
 
 import TestimonialSection from "../components/sections/TestimonialSection";
 import TrainerPreview from "../components/sections/TrainerPreview";
+import SEO from "../components/common/SEO";
 
 export default function Home() {
   const {
@@ -49,6 +50,13 @@ export default function Home() {
 
   return (
     <main className="academy-theme">
+      {homePage?.seo && (<SEO 
+        title={homePage.seo.metaTitle}
+        description={homePage.seo.metaDescription}
+        image={homePage.seo.ogImage}
+        noIndex={homePage.seo.noIndex}
+        path="/"
+      />)}
 
       {/* Hero */}
       {loading ? (
