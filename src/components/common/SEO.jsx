@@ -10,7 +10,11 @@ export default function SEO({
   image = "/images/og-image.jpg",
   noIndex = false,
 }) {
-  const canonicalUrl = `${SITE_URL}${path}`;
+  const normalizedPath = path
+  ? `/${path.replace(/^\/+|\/+$/g, "")}/`
+  : "/";
+
+  const canonicalUrl = `${SITE_URL}${normalizedPath}`;
 
   const pageTitle = title
     ? `${title} | ${SITE_NAME}`
