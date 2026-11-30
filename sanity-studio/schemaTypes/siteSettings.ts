@@ -25,7 +25,7 @@ const navigationLinkFields = [
   defineField({
     name: "internalPath",
     title: "Internal Path",
-    description: "Example: /courses",
+    description: "Example: /courses/",
     type: "string",
     hidden: ({ parent }) => parent?.linkType !== "internal",
   }),

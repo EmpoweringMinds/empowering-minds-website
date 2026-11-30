@@ -141,21 +141,21 @@ export default function DevelopmentPathwaysPreview({ data }) {
           />
 
         {/* Pathway panels */}
-        <div className="
-          mt-10 grid grid-cols-1 gap-4
-          sm:gap-5
-          lg:grid-cols-[1.2fr_0.8fr] lg:items-center
-        ">
-          <FadeIn>
-          {cards.map((card, index) => (
-              <PathwayCard
-                key={card.number || card.title || index}
-                card={card}
-                featured={index === 0}
-              />
-          ))}
-          </FadeIn>
-        </div>
+        <FadeIn>
+          <div className="
+            mt-10 grid grid-cols-1 gap-4
+            sm:gap-5
+            lg:grid-cols-[1.2fr_0.8fr] lg:items-center
+          ">
+            {cards.map((card, index) => (
+                <PathwayCard
+                  key={card.number || card.title || index}
+                  card={card}
+                  featured={index === 0}
+                />
+            ))}
+          </div>
+        </FadeIn>
       </div>
     </section>
   );
