@@ -24,8 +24,6 @@ export default function Home() {
 
   const {
     aboutPage,
-    loading: pageLoading,
-    error: pageError,
   } = useAboutPage();
 
   if (!loading && !homePage && error) {

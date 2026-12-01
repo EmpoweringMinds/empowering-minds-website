@@ -1,6 +1,4 @@
 
-import { Link } from "react-router-dom";
-import { ArrowUpRight } from "lucide-react";
 import FadeIn from "../ui/FadeIn";
 import CTAButton from "../ui/CTAButton";
 

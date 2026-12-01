@@ -11,27 +11,6 @@ import CTAButton from "../ui/CTAButton";
 
 const WHATSAPP_URL = "https://wa.me/917003055263?text=Hi%20Empowering%20Minds%2C%20I%20would%20like%20to%20know%20more%20about%20your%20academy%20courses.";
 
-// Local hero photography
-const heroImageGroups = {
-  main: [
-    "/images/hero/workshop-1.webp",
-    "/images/hero/workshop-2.webp",
-    "/images/hero/workshop-3.webp",
-    "/images/hero/workshop-4.webp",
-  ],
-  portrait: [
-    "/images/hero/potrait-1.webp",
-    "/images/hero/potrait-2.webp",
-    "/images/hero/potrait-3.webp",
-    "/images/hero/potrait-4.webp",
-  ],
-  interaction: [
-    "/images/hero/interaction-1.webp",
-    "/images/hero/interaction-2.webp",
-    "/images/hero/interaction-3.webp",
-    "/images/hero/interaction-4.webp",
-  ],
-};
 
 // Independently rotating image with a page-turn effect
 function TurningImage({
