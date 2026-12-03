@@ -1,3 +1,5 @@
+import { hashPassword, verifyPassword } from "./utils/password.mjs";
+
 const ALLOWED_ORIGINS = new Set([
   "http://localhost:5173",
   "https://www.theempoweringminds.com",
@@ -13,8 +15,10 @@ function getCorsHeaders(request) {
   return {
     "Access-Control-Allow-Origin": origin,
     "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type",
+    "Access-Control-Allow-Headers": "Content-Type, X-Admin-Request",
+    "Access-Control-Allow-Credentials": "true",
     "Access-Control-Max-Age": "86400",
+    "Vary": "Origin",
   };
 }
 
@@ -204,6 +208,645 @@ async function verifyRazorpayWebhookSignature(
 }
 
 
+const ADMIN_BOOTSTRAP_PATH = "/api/admin/bootstrap";
+const MAX_BOOTSTRAP_BODY_BYTES = 10 * 1024;
+const ADMIN_SESSION_COOKIE = "em_admin_session";
+const ADMIN_SESSION_TTL_SECONDS = 8 * 60 * 60;
+const MAX_LOGIN_BODY_BYTES = 10 * 1024;
+
+function jsonResponse(body, status) {
+  return Response.json(body, { status });
+}
+
+function adminJsonResponse(body, status, request, extraHeaders = {}) {
+  return Response.json(body, {
+    status,
+    headers: {
+      ...getCorsHeaders(request),
+      ...extraHeaders,
+      "Cache-Control": "no-store",
+    },
+  });
+}
+
+function isAllowedRequestOrigin(request) {
+  const origin = request.headers.get("Origin");
+  return Boolean(origin && ALLOWED_ORIGINS.has(origin));
+}
+
+// Require a non-simple custom header on browser-initiated admin mutations.
+// Browsers must preflight this header, and the API only permits trusted origins.
+function hasAdminRequestHeader(request) {
+  return request.headers.get("X-Admin-Request") === "1";
+}
+
+function toBase64Url(bytes) {
+  let binary = "";
+
+  for (const byte of bytes) {
+    binary += String.fromCharCode(byte);
+  }
+
+  return btoa(binary)
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/g, "");
+}
+
+function getAdminSessionToken(request) {
+  const cookieHeader = request.headers.get("Cookie");
+
+  if (!cookieHeader) {
+    return null;
+  }
+
+  const cookie = cookieHeader
+    .split(";")
+    .map((part) => part.trim())
+    .find((part) => part.startsWith(`${ADMIN_SESSION_COOKIE}=`));
+
+  if (!cookie) {
+    return null;
+  }
+
+  const token = cookie.slice(ADMIN_SESSION_COOKIE.length + 1);
+  return /^[A-Za-z0-9_-]{40,100}$/.test(token) ? token : null;
+}
+
+async function hashSessionToken(token) {
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(token)
+  );
+
+  return toBase64Url(new Uint8Array(digest));
+}
+
+async function enforceAdminLoginRateLimit(request, env, email) {
+  // Cloudflare supplies this header at the edge. The fallback is for local
+  // development environments where the header may not be present.
+  const ipAddress = request.headers.get("CF-Connecting-IP") || "local";
+  const emailDigest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(email)
+  );
+  const emailKey = toBase64Url(new Uint8Array(emailDigest));
+
+  const [ipLimit, credentialLimit] = await Promise.all([
+    env.ADMIN_LOGIN_IP_LIMITER.limit({ key: ipAddress }),
+    env.ADMIN_LOGIN_CREDENTIAL_LIMITER.limit({
+      key: `${ipAddress}:${emailKey}`,
+    }),
+  ]);
+
+  return ipLimit.success && credentialLimit.success;
+}
+
+function createSessionCookie(token) {
+  return [
+    `${ADMIN_SESSION_COOKIE}=${token}`,
+    "Path=/",
+    "HttpOnly",
+    "Secure",
+    "SameSite=Lax",
+    `Max-Age=${ADMIN_SESSION_TTL_SECONDS}`,
+  ].join("; ");
+}
+
+function clearSessionCookie() {
+  return [
+    `${ADMIN_SESSION_COOKIE}=`,
+    "Path=/",
+    "HttpOnly",
+    "Secure",
+    "SameSite=Lax",
+    "Max-Age=0",
+    "Expires=Thu, 01 Jan 1970 00:00:00 GMT",
+  ].join("; ");
+}
+
+async function getAuthenticatedAdmin(request, env) {
+  const token = getAdminSessionToken(request);
+
+  if (!token) {
+    return null;
+  }
+
+  const tokenHash = await hashSessionToken(token);
+
+  const admin = await env.DB
+    .prepare(`
+      SELECT
+        u.id,
+        u.email,
+        u.role,
+        s.id AS session_id
+      FROM admin_sessions s
+      INNER JOIN admin_users u
+        ON u.id = s.admin_user_id
+      WHERE s.token_hash = ?
+        AND s.revoked_at IS NULL
+        AND s.expires_at > datetime('now')
+        AND u.is_active = 1
+      LIMIT 1
+    `)
+    .bind(tokenHash)
+    .first();
+
+  if (!admin) {
+    return null;
+  }
+
+  await env.DB
+    .prepare(`
+      UPDATE admin_sessions
+      SET last_used_at = datetime('now')
+      WHERE id = ?
+    `)
+    .bind(admin.session_id)
+    .run();
+
+  return {
+    id: admin.id,
+    email: admin.email,
+    role: admin.role,
+  };
+}
+
+async function handleAdminLogin(request, env) {
+  if (request.method !== "POST") {
+    return adminJsonResponse(
+      { success: false, error: "Method not allowed" },
+      405,
+      request,
+      { Allow: "POST" }
+    );
+  }
+
+  if (!isAllowedRequestOrigin(request)) {
+    return jsonResponse(
+      { success: false, error: "Request origin is not allowed" },
+      403
+    );
+  }
+
+  if (!hasAdminRequestHeader(request)) {
+    return adminJsonResponse(
+      { success: false, error: "Required admin request header is missing" },
+      403,
+      request
+    );
+  }
+
+  const contentLength = Number(request.headers.get("Content-Length") ?? 0);
+
+  if (contentLength > MAX_LOGIN_BODY_BYTES) {
+    return adminJsonResponse(
+      { success: false, error: "Request body is too large" },
+      413,
+      request
+    );
+  }
+
+  let payload;
+
+  try {
+    const rawBody = await request.text();
+
+    if (new TextEncoder().encode(rawBody).length > MAX_LOGIN_BODY_BYTES) {
+      return adminJsonResponse(
+        { success: false, error: "Request body is too large" },
+        413,
+        request
+      );
+    }
+
+    payload = JSON.parse(rawBody);
+  } catch {
+    return adminJsonResponse(
+      { success: false, error: "A valid JSON body is required" },
+      400,
+      request
+    );
+  }
+
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+    return adminJsonResponse(
+      { success: false, error: "Invalid request body" },
+      400,
+      request
+    );
+  }
+
+  const email =
+    typeof payload.email === "string" ? payload.email.trim().toLowerCase() : "";
+  const password = payload.password;
+
+  if (
+    email.length < 3 ||
+    email.length > 254 ||
+    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
+    typeof password !== "string" ||
+    password.length === 0 ||
+    new TextEncoder().encode(password).length > 1_024
+  ) {
+    return adminJsonResponse(
+      { success: false, error: "Invalid email or password" },
+      400,
+      request
+    );
+  }
+
+  try {
+    const withinRateLimit = await enforceAdminLoginRateLimit(
+      request,
+      env,
+      email
+    );
+
+    if (!withinRateLimit) {
+      return adminJsonResponse(
+        { success: false, error: "Too many sign-in attempts. Please wait a minute and try again." },
+        429,
+        request,
+        { "Retry-After": "60" }
+      );
+    }
+  } catch (error) {
+    console.error("Admin login rate limiter failed:", error);
+
+    // Fail closed: do not accept login attempts if the configured limiter
+    // cannot be reached or is missing.
+    return adminJsonResponse(
+      { success: false, error: "Sign-in is temporarily unavailable. Please try again shortly." },
+      503,
+      request,
+      { "Retry-After": "60" }
+    );
+  }
+
+  try {
+    const admin = await env.DB
+      .prepare(`
+        SELECT id, email, password_hash, role, is_active
+        FROM admin_users
+        WHERE email = ?
+        LIMIT 1
+      `)
+      .bind(email)
+      .first();
+
+    // Use the same public error for unknown emails, wrong passwords,
+    // and inactive accounts to avoid revealing which emails are registered.
+    if (
+      !admin ||
+      admin.is_active !== 1 ||
+      !(await verifyPassword(password, admin.password_hash))
+    ) {
+      return adminJsonResponse(
+        { success: false, error: "Invalid email or password" },
+        401,
+        request
+      );
+    }
+
+    const tokenBytes = crypto.getRandomValues(new Uint8Array(32));
+    const sessionToken = toBase64Url(tokenBytes);
+    const tokenHash = await hashSessionToken(sessionToken);
+    const sessionId = crypto.randomUUID();
+
+    await env.DB
+      .prepare(`
+        INSERT INTO admin_sessions (
+          id,
+          admin_user_id,
+          token_hash,
+          expires_at
+        )
+        VALUES (?, ?, ?, datetime('now', '+8 hours'))
+      `)
+      .bind(sessionId, admin.id, tokenHash)
+      .run();
+
+    await env.DB
+      .prepare(`
+        UPDATE admin_users
+        SET last_login_at = datetime('now'),
+            updated_at = datetime('now')
+        WHERE id = ?
+      `)
+      .bind(admin.id)
+      .run();
+
+    return adminJsonResponse(
+      {
+        success: true,
+        admin: {
+          id: admin.id,
+          email: admin.email,
+          role: admin.role,
+        },
+      },
+      200,
+      request,
+      { "Set-Cookie": createSessionCookie(sessionToken) }
+    );
+  } catch (error) {
+    console.error("Admin login failed:", error);
+
+    return adminJsonResponse(
+      { success: false, error: "Unable to sign in right now" },
+      500,
+      request
+    );
+  }
+}
+
+async function handleAdminMe(request, env) {
+  if (request.method !== "GET") {
+    return adminJsonResponse(
+      { success: false, error: "Method not allowed" },
+      405,
+      request,
+      { Allow: "GET" }
+    );
+  }
+
+  if (!isAllowedRequestOrigin(request)) {
+    return jsonResponse(
+      { success: false, error: "Request origin is not allowed" },
+      403
+    );
+  }
+
+  try {
+    const admin = await getAuthenticatedAdmin(request, env);
+
+    if (!admin) {
+      return adminJsonResponse(
+        { success: false, error: "Authentication required" },
+        401,
+        request
+      );
+    }
+
+    return adminJsonResponse(
+      { success: true, admin },
+      200,
+      request
+    );
+  } catch (error) {
+    console.error("Admin session validation failed:", error);
+
+    return adminJsonResponse(
+      { success: false, error: "Unable to validate session" },
+      500,
+      request
+    );
+  }
+}
+
+async function handleAdminLogout(request, env) {
+  if (request.method !== "POST") {
+    return adminJsonResponse(
+      { success: false, error: "Method not allowed" },
+      405,
+      request,
+      { Allow: "POST" }
+    );
+  }
+
+  if (!isAllowedRequestOrigin(request)) {
+    return jsonResponse(
+      { success: false, error: "Request origin is not allowed" },
+      403
+    );
+  }
+
+  if (!hasAdminRequestHeader(request)) {
+    return adminJsonResponse(
+      { success: false, error: "Required admin request header is missing" },
+      403,
+      request
+    );
+  }
+
+  try {
+    const token = getAdminSessionToken(request);
+
+    if (token) {
+      const tokenHash = await hashSessionToken(token);
+
+      await env.DB
+        .prepare(`
+          UPDATE admin_sessions
+          SET revoked_at = datetime('now')
+          WHERE token_hash = ?
+            AND revoked_at IS NULL
+        `)
+        .bind(tokenHash)
+        .run();
+    }
+
+    return adminJsonResponse(
+      { success: true, message: "Signed out" },
+      200,
+      request,
+      { "Set-Cookie": clearSessionCookie() }
+    );
+  } catch (error) {
+    console.error("Admin logout failed:", error);
+
+    return adminJsonResponse(
+      { success: false, error: "Unable to sign out right now" },
+      500,
+      request,
+      { "Set-Cookie": clearSessionCookie() }
+    );
+  }
+}
+
+async function secretsMatch(candidate, expected) {
+  if (
+    typeof candidate !== "string" ||
+    typeof expected !== "string" ||
+    candidate.length === 0 ||
+    candidate.length > 512
+  ) {
+    return false;
+  }
+
+  const encoder = new TextEncoder();
+  const [candidateDigest, expectedDigest] = await Promise.all([
+    crypto.subtle.digest("SHA-256", encoder.encode(candidate)),
+    crypto.subtle.digest("SHA-256", encoder.encode(expected)),
+  ]);
+
+  const candidateBytes = new Uint8Array(candidateDigest);
+  const expectedBytes = new Uint8Array(expectedDigest);
+  let difference = 0;
+
+  for (let index = 0; index < expectedBytes.length; index += 1) {
+    difference |= candidateBytes[index] ^ expectedBytes[index];
+  }
+
+  return difference === 0;
+}
+
+async function handleOwnerBootstrap(request, env) {
+  if (request.method !== "POST") {
+    return jsonResponse(
+      { success: false, error: "Method not allowed" },
+      405
+    );
+  }
+
+  if (!env.ADMIN_BOOTSTRAP_SECRET) {
+    return jsonResponse(
+      { success: false, error: "Owner bootstrap is not configured" },
+      503
+    );
+  }
+
+  const suppliedSecret = request.headers.get("X-Admin-Bootstrap-Secret");
+  const secretIsValid = await secretsMatch(
+    suppliedSecret,
+    env.ADMIN_BOOTSTRAP_SECRET
+  );
+
+  if (!secretIsValid) {
+    return jsonResponse(
+      { success: false, error: "Invalid bootstrap credentials" },
+      403
+    );
+  }
+
+  const contentLength = Number(request.headers.get("Content-Length") ?? 0);
+
+  if (contentLength > MAX_BOOTSTRAP_BODY_BYTES) {
+    return jsonResponse(
+      { success: false, error: "Request body is too large" },
+      413
+    );
+  }
+
+  let payload;
+
+  try {
+    const rawBody = await request.text();
+
+    if (new TextEncoder().encode(rawBody).length > MAX_BOOTSTRAP_BODY_BYTES) {
+      return jsonResponse(
+        { success: false, error: "Request body is too large" },
+        413
+      );
+    }
+
+    payload = JSON.parse(rawBody);
+  } catch {
+    return jsonResponse(
+      { success: false, error: "A valid JSON body is required" },
+      400
+    );
+  }
+
+  const email =
+    typeof payload.email === "string" ? payload.email.trim().toLowerCase() : "";
+  const password = payload.password;
+
+  if (
+    email.length < 3 ||
+    email.length > 254 ||
+    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
+  ) {
+    return jsonResponse(
+      { success: false, error: "A valid email address is required" },
+      400
+    );
+  }
+
+  if (
+    typeof password !== "string" ||
+    password.length < 12 ||
+    new TextEncoder().encode(password).length > 1_024
+  ) {
+    return jsonResponse(
+      {
+        success: false,
+        error: "Password must be at least 12 characters and no more than 1024 bytes",
+      },
+      400
+    );
+  }
+
+  try {
+    const existingOwner = await env.DB
+      .prepare("SELECT id FROM admin_users WHERE role = 'owner' LIMIT 1")
+      .first();
+
+    if (existingOwner) {
+      return jsonResponse(
+        { success: false, error: "Owner bootstrap has already been completed" },
+        409
+      );
+    }
+
+    const passwordHash = await hashPassword(password);
+    const adminId = crypto.randomUUID();
+
+    // The NOT EXISTS condition makes the one-time owner creation atomic.
+    // A concurrent bootstrap request cannot create a second owner.
+    const result = await env.DB
+      .prepare(`
+        INSERT INTO admin_users (
+          id,
+          email,
+          password_hash,
+          role,
+          is_active
+        )
+        SELECT ?, ?, ?, 'owner', 1
+        WHERE NOT EXISTS (
+          SELECT 1 FROM admin_users WHERE role = 'owner'
+        )
+        ON CONFLICT(email) DO NOTHING
+      `)
+      .bind(adminId, email, passwordHash)
+      .run();
+
+    if (Number(result.meta?.changes ?? 0) !== 1) {
+      return jsonResponse(
+        {
+          success: false,
+          error: "Owner bootstrap could not be completed. An owner may already exist or the email may already be registered.",
+        },
+        409
+      );
+    }
+
+    return jsonResponse(
+      {
+        success: true,
+        message: "The initial owner account has been created. Remove the bootstrap secret from the Worker now.",
+        admin: {
+          id: adminId,
+          email,
+          role: "owner",
+        },
+      },
+      201
+    );
+  } catch (error) {
+    console.error("Owner bootstrap failed:", error);
+
+    return jsonResponse(
+      { success: false, error: "Could not create the owner account" },
+      500
+    );
+  }
+}
+
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -214,6 +857,23 @@ export default {
         status: 204,
         headers: corsHeaders,
       });
+    }
+
+
+    if (url.pathname === "/api/admin/login") {
+      return handleAdminLogin(request, env);
+    }
+
+    if (url.pathname === "/api/admin/me") {
+      return handleAdminMe(request, env);
+    }
+
+    if (url.pathname === "/api/admin/logout") {
+      return handleAdminLogout(request, env);
+    }
+
+    if (url.pathname === ADMIN_BOOTSTRAP_PATH) {
+      return handleOwnerBootstrap(request, env);
     }
 
     if (
