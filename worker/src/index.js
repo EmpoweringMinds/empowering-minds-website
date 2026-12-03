@@ -373,6 +373,244 @@ async function getAuthenticatedAdmin(request, env) {
   };
 }
 
+async function requireAdmin(request, env, allowedRoles = ["owner", "admin"]) {
+  if (!isAllowedRequestOrigin(request)) {
+    return {
+      admin: null,
+      response: jsonResponse(
+        { success: false, error: "Request origin is not allowed" },
+        403
+      ),
+    };
+  }
+
+  let admin;
+
+  try {
+    admin = await getAuthenticatedAdmin(request, env);
+  } catch (error) {
+    console.error("Admin authorization check failed:", error);
+
+    return {
+      admin: null,
+      response: adminJsonResponse(
+        { success: false, error: "Unable to verify admin session" },
+        500,
+        request
+      ),
+    };
+  }
+
+  if (!admin) {
+    return {
+      admin: null,
+      response: adminJsonResponse(
+        { success: false, error: "Authentication required" },
+        401,
+        request
+      ),
+    };
+  }
+
+  if (!allowedRoles.includes(admin.role)) {
+    return {
+      admin: null,
+      response: adminJsonResponse(
+        { success: false, error: "You do not have permission to perform this action" },
+        403,
+        request
+      ),
+    };
+  }
+
+  return { admin, response: null };
+}
+
+async function handleAdminLeads(request, env, url) {
+  if (request.method !== "GET") {
+    return adminJsonResponse(
+      { success: false, error: "Method not allowed" },
+      405,
+      request,
+      { Allow: "GET" }
+    );
+  }
+
+  const { admin, response } = await requireAdmin(request, env);
+
+  if (response) {
+    return response;
+  }
+
+  const pageParam = url.searchParams.get("page") ?? "1";
+  const limitParam = url.searchParams.get("limit") ?? "20";
+
+  if (!/^\d+$/.test(pageParam) || !/^\d+$/.test(limitParam)) {
+    return adminJsonResponse(
+      { success: false, error: "Page and limit must be positive whole numbers" },
+      400,
+      request
+    );
+  }
+
+  const page = Number(pageParam);
+  const limit = Number(limitParam);
+
+  if (
+    !Number.isSafeInteger(page) ||
+    page < 1 ||
+    page > 1_000_000 ||
+    !Number.isSafeInteger(limit) ||
+    limit < 1 ||
+    limit > 50
+  ) {
+    return adminJsonResponse(
+      { success: false, error: "Page must be between 1 and 1000000 and limit must be between 1 and 50" },
+      400,
+      request
+    );
+  }
+
+  const status = url.searchParams.get("status");
+  const intent = url.searchParams.get("intent");
+  const search = (url.searchParams.get("q") ?? "").trim();
+
+  if (status && !["new", "contacted", "closed"].includes(status)) {
+    return adminJsonResponse(
+      { success: false, error: "Invalid lead status filter" },
+      400,
+      request
+    );
+  }
+
+  if (intent && !["callback", "demo"].includes(intent)) {
+    return adminJsonResponse(
+      { success: false, error: "Invalid lead intent filter" },
+      400,
+      request
+    );
+  }
+
+  if (search.length > 100) {
+    return adminJsonResponse(
+      { success: false, error: "Search query must be 100 characters or fewer" },
+      400,
+      request
+    );
+  }
+
+  const conditions = [];
+  const bindings = [];
+
+  if (status) {
+    conditions.push("status = ?");
+    bindings.push(status);
+  }
+
+  if (intent) {
+    conditions.push("intent = ?");
+    bindings.push(intent);
+  }
+
+  if (search) {
+    // Escape SQL LIKE wildcards so user input is treated as literal text.
+    const escapedSearch = search.replace(/[\\%_]/g, (character) => `\\${character}`);
+    const searchPattern = `%${escapedSearch}%`;
+
+    conditions.push(`(
+      name LIKE ? ESCAPE '\\'
+      OR email LIKE ? ESCAPE '\\'
+      OR phone LIKE ? ESCAPE '\\'
+      OR organization LIKE ? ESCAPE '\\'
+      OR service_title LIKE ? ESCAPE '\\'
+      OR message LIKE ? ESCAPE '\\'
+    )`);
+    bindings.push(
+      searchPattern,
+      searchPattern,
+      searchPattern,
+      searchPattern,
+      searchPattern,
+      searchPattern
+    );
+  }
+
+  const whereClause = conditions.length
+    ? `WHERE ${conditions.join(" AND ")}`
+    : "";
+  const offset = (page - 1) * limit;
+
+  try {
+    const [countResult, leadsResult] = await Promise.all([
+      env.DB
+        .prepare(`
+          SELECT COUNT(*) AS total
+          FROM callback_requests
+          ${whereClause}
+        `)
+        .bind(...bindings)
+        .first(),
+      env.DB
+        .prepare(`
+          SELECT
+            id,
+            name,
+            email,
+            phone,
+            organization,
+            service_group,
+            service_id,
+            service_title,
+            message,
+            intent,
+            status,
+            created_at,
+            updated_at
+          FROM callback_requests
+          ${whereClause}
+          ORDER BY created_at DESC, id DESC
+          LIMIT ? OFFSET ?
+        `)
+        .bind(...bindings, limit, offset)
+        .all(),
+    ]);
+
+    const total = Number(countResult?.total ?? 0);
+
+    return adminJsonResponse(
+      {
+        success: true,
+        leads: leadsResult.results ?? [],
+        pagination: {
+          page,
+          limit,
+          total,
+          totalPages: Math.ceil(total / limit),
+        },
+        filters: {
+          status: status ?? null,
+          intent: intent ?? null,
+          search: search || null,
+        },
+        requestedBy: {
+          id: admin.id,
+          role: admin.role,
+        },
+      },
+      200,
+      request
+    );
+  } catch (error) {
+    console.error("Admin leads lookup failed:", error);
+
+    return adminJsonResponse(
+      { success: false, error: "Unable to retrieve leads right now" },
+      500,
+      request
+    );
+  }
+}
+
 async function handleAdminLogin(request, env) {
   if (request.method !== "POST") {
     return adminJsonResponse(
@@ -862,6 +1100,10 @@ export default {
 
     if (url.pathname === "/api/admin/login") {
       return handleAdminLogin(request, env);
+    }
+
+    if (url.pathname === "/api/admin/leads") {
+      return handleAdminLeads(request, env, url);
     }
 
     if (url.pathname === "/api/admin/me") {
