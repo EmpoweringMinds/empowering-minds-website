@@ -426,6 +426,76 @@ async function requireAdmin(request, env, allowedRoles = ["owner", "admin"]) {
   return { admin, response: null };
 }
 
+
+async function handleAdminOverview(request, env) {
+  if (request.method !== "GET") {
+    return adminJsonResponse(
+      { success: false, error: "Method not allowed" },
+      405,
+      request,
+      { Allow: "GET" }
+    );
+  }
+
+  const { response } = await requireAdmin(request, env);
+
+  if (response) {
+    return response;
+  }
+
+  try {
+    const [summaryResult, recentResult] = await Promise.all([
+      env.DB
+        .prepare(`
+          SELECT
+            COUNT(*) AS total,
+            SUM(CASE WHEN status = 'new' THEN 1 ELSE 0 END) AS new,
+            SUM(CASE WHEN status = 'contacted' THEN 1 ELSE 0 END) AS contacted,
+            SUM(CASE WHEN status = 'closed' THEN 1 ELSE 0 END) AS closed
+          FROM callback_requests
+        `)
+        .first(),
+      env.DB
+        .prepare(`
+          SELECT
+            id,
+            name,
+            service_title,
+            intent,
+            status,
+            created_at
+          FROM callback_requests
+          ORDER BY created_at DESC, id DESC
+          LIMIT 5
+        `)
+        .all(),
+    ]);
+
+    return adminJsonResponse(
+      {
+        success: true,
+        summary: {
+          total: Number(summaryResult?.total ?? 0),
+          new: Number(summaryResult?.new ?? 0),
+          contacted: Number(summaryResult?.contacted ?? 0),
+          closed: Number(summaryResult?.closed ?? 0),
+        },
+        recentLeads: recentResult.results ?? [],
+      },
+      200,
+      request
+    );
+  } catch (error) {
+    console.error("Admin overview lookup failed:", error);
+
+    return adminJsonResponse(
+      { success: false, error: "Unable to retrieve the admin overview right now" },
+      500,
+      request
+    );
+  }
+}
+
 async function handleAdminLeads(request, env, url) {
   if (request.method !== "GET") {
     return adminJsonResponse(
@@ -1236,6 +1306,10 @@ export default {
 
     if (url.pathname === "/api/admin/login") {
       return handleAdminLogin(request, env);
+    }
+
+    if (url.pathname === "/api/admin/overview") {
+      return handleAdminOverview(request, env);
     }
 
     if (url.pathname === "/api/admin/leads") {
