@@ -17,6 +17,12 @@ const intentOptions = [
   { value: "demo", label: "Demo" },
 ];
 
+const leadStatusOptions = [
+  { value: "new", label: "New" },
+  { value: "contacted", label: "Contacted" },
+  { value: "closed", label: "Closed" },
+];
+
 function formatDate(value) {
   if (!value) return "—";
 
@@ -32,23 +38,30 @@ function formatDate(value) {
   }).format(date);
 }
 
-function StatusLabel({ status }) {
-  const styles = {
-    new: "bg-sky-50 text-sky-700 ring-sky-200",
-    contacted: "bg-amber-50 text-amber-800 ring-amber-200",
-    closed: "bg-stone-100 text-stone-600 ring-stone-200",
-  };
-
-  const label = statusOptions.find((option) => option.value === status)?.label ?? status;
-
+function LeadStatusControl({ lead, onChange, disabled = false, compact = false }) {
   return (
-    <span
-      className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium capitalize ring-1 ring-inset ${
-        styles[status] ?? "bg-stone-100 text-stone-600 ring-stone-200"
-      }`}
-    >
-      {label}
-    </span>
+    <label className={compact ? "inline-flex items-center gap-2" : "flex flex-col gap-1.5"}>
+      {!compact && (
+        <span className="text-xs font-medium text-stone-500">
+          Update status
+        </span>
+      )}
+      <select
+        aria-label={`Update status for ${lead.name || "this lead"}`}
+        value={lead.status}
+        onChange={(event) => onChange(lead, event.target.value)}
+        disabled={disabled}
+        className={`rounded-lg border border-stone-300 bg-white text-sm font-medium text-stone-800 outline-none transition focus:border-stone-500 focus:ring-2 focus:ring-stone-200 disabled:cursor-wait disabled:opacity-60 ${
+          compact ? "px-2.5 py-1.5" : "w-full px-3 py-2.5"
+        }`}
+      >
+        {leadStatusOptions.map((option) => (
+          <option key={option.value} value={option.value}>
+            {option.label}
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }
 
@@ -75,12 +88,17 @@ function LeadDetails({ lead }) {
   );
 }
 
-function LeadCard({ lead, onView }) {
+function LeadCard({ lead, onView, onStatusChange, updating }) {
   return (
     <article className="rounded-xl border border-stone-200 bg-white p-4 shadow-sm">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <LeadDetails lead={lead} />
-        <StatusLabel status={lead.status} />
+        <LeadStatusControl
+          lead={lead}
+          onChange={onStatusChange}
+          disabled={updating}
+          compact
+        />
       </div>
 
       <div className="mt-4 grid gap-3 border-t border-stone-100 pt-3 text-sm sm:grid-cols-2">
@@ -128,7 +146,7 @@ function LeadCard({ lead, onView }) {
   );
 }
 
-function LeadDetailPanel({ lead, onClose }) {
+function LeadDetailPanel({ lead, onClose, onStatusChange, updating, statusError }) {
   if (!lead) return null;
 
   return (
@@ -171,8 +189,12 @@ function LeadDetailPanel({ lead, onClose }) {
           </button>
         </div>
 
-        <div className="mt-5 flex flex-wrap items-center gap-2">
-          <StatusLabel status={lead.status} />
+        <div className="mt-5 flex flex-wrap items-center gap-3">
+          <LeadStatusControl
+            lead={lead}
+            onChange={onStatusChange}
+            disabled={updating}
+          />
           <span className="rounded-full bg-stone-100 px-2.5 py-1 text-xs font-medium capitalize text-stone-600">
             {lead.intent || "Enquiry"}
           </span>
@@ -180,6 +202,11 @@ function LeadDetailPanel({ lead, onClose }) {
             Received {formatDate(lead.created_at)}
           </span>
         </div>
+        {statusError && (
+          <p role="alert" className="mt-2 text-sm text-red-700">
+            {statusError}
+          </p>
+        )}
 
         <div className="mt-6 rounded-xl border border-stone-200 bg-stone-50 p-4">
           <h3 className="text-sm font-semibold text-stone-900">Contact</h3>
@@ -267,6 +294,9 @@ export default function AdminLeads() {
   const [error, setError] = useState("");
   const [reloadKey, setReloadKey] = useState(0);
   const [selectedLead, setSelectedLead] = useState(null);
+  const [updatingLeadId, setUpdatingLeadId] = useState(null);
+  const [statusError, setStatusError] = useState("");
+  const [statusFeedback, setStatusFeedback] = useState("");
 
   useEffect(() => {
     const controller = new AbortController();
@@ -322,6 +352,61 @@ export default function AdminLeads() {
 
     return () => controller.abort();
   }, [navigate, pagination.page, status, intent, search, reloadKey]);
+
+  async function handleStatusChange(lead, nextStatus) {
+    if (!lead?.id || !nextStatus || nextStatus === lead.status || updatingLeadId) {
+      return;
+    }
+
+    setUpdatingLeadId(lead.id);
+    setStatusError("");
+    setStatusFeedback("");
+
+    try {
+      const response = await fetch(
+        adminApiUrl(`/api/admin/leads/${encodeURIComponent(lead.id)}`),
+        {
+          method: "PATCH",
+          credentials: "include",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Admin-Request": "1",
+          },
+          body: JSON.stringify({ status: nextStatus }),
+        }
+      );
+
+      const data = await response.json().catch(() => ({}));
+
+      if (response.status === 401) {
+        navigate("/admin/login", { replace: true });
+        return;
+      }
+
+      if (!response.ok || data.success !== true || !data.lead) {
+        throw new Error(data.error || "Unable to update this lead's status.");
+      }
+
+      setLeads((current) =>
+        current.map((item) =>
+          item.id === lead.id ? { ...item, ...data.lead } : item
+        )
+      );
+
+      setSelectedLead((current) =>
+        current?.id === lead.id ? { ...current, ...data.lead } : current
+      );
+
+      setStatusFeedback("Lead status updated.");
+      setReloadKey((value) => value + 1);
+    } catch (updateError) {
+      setStatusError(
+        updateError.message || "Something went wrong while updating the status."
+      );
+    } finally {
+      setUpdatingLeadId(null);
+    }
+  }
 
   function handleFilterChange(setter, value) {
     setter(value);
@@ -442,6 +527,17 @@ export default function AdminLeads() {
         </form>
       </div>
 
+      {statusFeedback && (
+        <p role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-800">
+          {statusFeedback}
+        </p>
+      )}
+      {statusError && !selectedLead && (
+        <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-800">
+          {statusError}
+        </p>
+      )}
+
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm text-stone-600" aria-live="polite">
           {loading
@@ -530,7 +626,12 @@ export default function AdminLeads() {
                         {lead.intent}
                       </td>
                       <td className="px-5 py-4">
-                        <StatusLabel status={lead.status} />
+                        <LeadStatusControl
+                          lead={lead}
+                          onChange={handleStatusChange}
+                          disabled={updatingLeadId !== null}
+                          compact
+                        />
                       </td>
                       <td className="whitespace-nowrap px-5 py-4 text-sm text-stone-600">
                         {formatDate(lead.created_at)}
@@ -557,6 +658,8 @@ export default function AdminLeads() {
                 key={lead.id}
                 lead={lead}
                 onView={setSelectedLead}
+                onStatusChange={handleStatusChange}
+                updating={updatingLeadId !== null}
               />
             ))}
           </div>
@@ -599,6 +702,9 @@ export default function AdminLeads() {
       <LeadDetailPanel
         lead={selectedLead}
         onClose={() => setSelectedLead(null)}
+        onStatusChange={handleStatusChange}
+        updating={updatingLeadId === selectedLead?.id}
+        statusError={statusError}
       />
     </section>
   );

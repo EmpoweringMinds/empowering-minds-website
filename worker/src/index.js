@@ -14,7 +14,7 @@ function getCorsHeaders(request) {
 
   return {
     "Access-Control-Allow-Origin": origin,
-    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+    "Access-Control-Allow-Methods": "GET, POST, PATCH, OPTIONS",
     "Access-Control-Allow-Headers": "Content-Type, X-Admin-Request",
     "Access-Control-Allow-Credentials": "true",
     "Access-Control-Max-Age": "86400",
@@ -611,6 +611,142 @@ async function handleAdminLeads(request, env, url) {
   }
 }
 
+
+async function handleAdminLeadStatusUpdate(request, env, leadId) {
+  if (request.method !== "PATCH") {
+    return adminJsonResponse(
+      { success: false, error: "Method not allowed" },
+      405,
+      request,
+      { Allow: "PATCH" }
+    );
+  }
+
+  if (!hasAdminRequestHeader(request)) {
+    return adminJsonResponse(
+      { success: false, error: "Required admin request header is missing" },
+      403,
+      request
+    );
+  }
+
+  const { response } = await requireAdmin(request, env);
+
+  if (response) {
+    return response;
+  }
+
+  if (!leadId || leadId.length > 128) {
+    return adminJsonResponse(
+      { success: false, error: "Invalid lead ID" },
+      400,
+      request
+    );
+  }
+
+  const contentLength = Number(request.headers.get("Content-Length") ?? 0);
+
+  if (contentLength > 2_048) {
+    return adminJsonResponse(
+      { success: false, error: "Request body is too large" },
+      413,
+      request
+    );
+  }
+
+  let payload;
+
+  try {
+    const rawBody = await request.text();
+
+    if (new TextEncoder().encode(rawBody).length > 2_048) {
+      return adminJsonResponse(
+        { success: false, error: "Request body is too large" },
+        413,
+        request
+      );
+    }
+
+    payload = JSON.parse(rawBody);
+  } catch {
+    return adminJsonResponse(
+      { success: false, error: "A valid JSON body is required" },
+      400,
+      request
+    );
+  }
+
+  if (
+    !payload ||
+    typeof payload !== "object" ||
+    Array.isArray(payload) ||
+    !["new", "contacted", "closed"].includes(payload.status)
+  ) {
+    return adminJsonResponse(
+      { success: false, error: "A valid lead status is required" },
+      400,
+      request
+    );
+  }
+
+  try {
+    const updateResult = await env.DB
+      .prepare(`
+        UPDATE callback_requests
+        SET status = ?,
+            updated_at = datetime('now')
+        WHERE id = ?
+      `)
+      .bind(payload.status, leadId)
+      .run();
+
+    if (Number(updateResult.meta?.changes ?? 0) !== 1) {
+      return adminJsonResponse(
+        { success: false, error: "Lead not found" },
+        404,
+        request
+      );
+    }
+
+    const lead = await env.DB
+      .prepare(`
+        SELECT
+          id,
+          name,
+          email,
+          phone,
+          organization,
+          service_group,
+          service_id,
+          service_title,
+          message,
+          intent,
+          status,
+          created_at,
+          updated_at
+        FROM callback_requests
+        WHERE id = ?
+        LIMIT 1
+      `)
+      .bind(leadId)
+      .first();
+
+    return adminJsonResponse(
+      { success: true, lead },
+      200,
+      request
+    );
+  } catch (error) {
+    console.error("Admin lead status update failed:", error);
+
+    return adminJsonResponse(
+      { success: false, error: "Unable to update lead status right now" },
+      500,
+      request
+    );
+  }
+}
+
 async function handleAdminLogin(request, env) {
   if (request.method !== "POST") {
     return adminJsonResponse(
@@ -1104,6 +1240,24 @@ export default {
 
     if (url.pathname === "/api/admin/leads") {
       return handleAdminLeads(request, env, url);
+    }
+
+    const adminLeadStatusMatch = url.pathname.match(/^\/api\/admin\/leads\/([^/]+)$/);
+
+    if (adminLeadStatusMatch) {
+      let leadId;
+
+      try {
+        leadId = decodeURIComponent(adminLeadStatusMatch[1]);
+      } catch {
+        return adminJsonResponse(
+          { success: false, error: "Invalid lead ID" },
+          400,
+          request
+        );
+      }
+
+      return handleAdminLeadStatusUpdate(request, env, leadId);
     }
 
     if (url.pathname === "/api/admin/me") {
