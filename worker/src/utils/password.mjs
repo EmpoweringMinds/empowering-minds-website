@@ -1,6 +1,6 @@
 const PASSWORD_HASH_VERSION = "pbkdf2";
 const HASH_ALGORITHM = "SHA-256";
-const ITERATIONS = 600_000;
+const ITERATIONS = 100_000;
 const SALT_BYTES = 16;
 const DERIVED_KEY_BYTES = 32;
 const MAX_PASSWORD_BYTES = 1_024;
@@ -71,7 +71,7 @@ async function derivePasswordHash(passwordBytes, salt) {
  * Hash a password using PBKDF2-HMAC-SHA-256.
  *
  * Stored format:
- * pbkdf2$SHA-256$600000$<base64url-salt>$<base64url-derived-hash>
+ * pbkdf2$SHA-256$100000$<base64url-salt>$<base64url-derived-hash>
  */
 export async function hashPassword(password) {
   const passwordBytes = getPasswordBytes(password);

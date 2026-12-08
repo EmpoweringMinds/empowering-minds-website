@@ -49,7 +49,7 @@ export default function TrainersGrid({
 
         {/* Asymmetrical trainer grid */}
         <div className="
-          grid grid-cols-1 gap-5
+          grid grid-cols-1 items-start gap-5
           sm:grid-cols-2 sm:gap-6
           lg:grid-cols-12 lg:gap-7
         ">
@@ -65,10 +65,7 @@ export default function TrainersGrid({
                   ${layout.span}
                 `}
               >
-                <FadeIn
-                  delay={(index % 2) * 0.08}
-                  className="h-full"
-                >
+                <FadeIn delay={(index % 2) * 0.08}>
                   <TrainerCard
                     trainer={trainer}
                     expanded={expandedId === trainer.id}

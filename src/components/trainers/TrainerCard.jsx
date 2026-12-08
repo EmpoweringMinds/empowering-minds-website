@@ -56,7 +56,7 @@ export default function TrainerCard({
   return (
     <article
       className={`
-        group flex h-full flex-col overflow-hidden
+        group flex flex-col overflow-hidden
         rounded-[1.8rem]
         ${styles.card}
         ${isLandscape ? "lg:flex-row" : ""}
