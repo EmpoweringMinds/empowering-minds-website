@@ -3,7 +3,6 @@ import { hashPassword, verifyPassword } from "./utils/password.mjs";
 const ALLOWED_ORIGINS = new Set([
   "http://localhost:5173",
   "https://www.theempoweringminds.com",
-  "https://cholesterol-worcester-lawyer-types.trycloudflare.com"
 ]);
 
 function getCorsHeaders(request) {
@@ -2418,6 +2417,106 @@ if (
             intent
           )
           .run();
+
+        // Send notification and confirmation emails after the enquiry
+        // has been successfully saved to D1.
+        try {
+          if (!env.RESEND_API_KEY) {
+            throw new Error("RESEND_API_KEY is not configured");
+          }
+
+          const sendEmail = async ({ to, subject, text, reply_to }) => {
+            const response = await fetch("https://api.resend.com/emails", {
+              method: "POST",
+              headers: {
+                Authorization: `Bearer ${env.RESEND_API_KEY}`,
+                "Content-Type": "application/json",
+              },
+              body: JSON.stringify({
+                from: "Empowering Minds <hello@theempoweringminds.com>",
+                to,
+                subject,
+                text,
+                ...(reply_to ? { reply_to } : {}),
+              }),
+            });
+
+            const result = await response.json();
+
+            if (!response.ok) {
+              throw new Error(
+                `Resend returned ${response.status}: ${
+                  result.message || JSON.stringify(result)
+                }`
+              );
+            }
+
+            return result;
+          };
+
+          const requestType =
+            intent === "demo" ? "Discovery call" : "Callback";
+
+          const adminEmail = sendEmail({
+            to: "empoweringminds02@gmail.com",
+            reply_to: email,
+            subject: `New ${requestType} enquiry — ${name}`,
+            text: `
+              New enquiry received through the Empowering Minds website.
+
+              Enquiry ID: ${enquiryId}
+              Request type: ${requestType}
+
+              Name: ${name}
+              Email: ${email}
+              Phone: ${phone}
+              Organisation: ${organization || "Not provided"}
+
+              Programme group: ${serviceGroup || "Not specified"}
+              Programme: ${serviceTitle || "Not specified"}
+              Programme ID: ${serviceId || "Not specified"}
+
+              Message:
+              ${message || "No message provided"}
+                  `.trim(),
+          });
+
+          const visitorEmail = sendEmail({
+            to: email,
+            subject: "We've received your enquiry | Empowering Minds",
+            text: `
+              Hello ${name},
+
+              Thank you for contacting Empowering Minds.
+
+              We have received your ${requestType.toLowerCase()} request and our team will get in touch with you.
+
+              If you need to share anything else in the meantime, you can reply to this email.
+
+              Regards,
+              Empowering Minds
+              hello@theempoweringminds.com
+                  `.trim(),
+          });
+
+          const emailResults = await Promise.allSettled([
+            adminEmail,
+            visitorEmail,
+          ]);
+
+          emailResults.forEach((result, index) => {
+            if (result.status === "rejected") {
+              console.error(
+                index === 0
+                  ? "Admin notification email failed:"
+                  : "Visitor confirmation email failed:",
+                result.reason
+              );
+            }
+          });
+        } catch (emailError) {
+          console.error("Contact email delivery failed:", emailError);
+        }
 
         return Response.json(
           {
