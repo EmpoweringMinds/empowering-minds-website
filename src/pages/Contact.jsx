@@ -171,7 +171,7 @@ export default function Contact({siteSettings}) {
     
         try {
           const response = await fetch(
-            `${import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8787" || "http://localhost:8787" }/api/contact`,
+            `${import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8787"}/api/contact`,
             {
               method: "POST",
               headers: {

@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { NavLink, Outlet, Link, useNavigate } from "react-router-dom";
+import { fetchAdminSession } from "../adminSession";
 import { adminApiUrl } from "../api";
 
 const navLinkClass = ({ isActive }) =>
@@ -17,40 +18,54 @@ export default function AdminLayout() {
   const [authError, setAuthError] = useState("");
   const [loggingOut, setLoggingOut] = useState(false);
 
-  const checkSession = useCallback(async (signal) => {
+  useEffect(() => {
+    const controller = new AbortController();
+
+    fetchAdminSession(controller.signal)
+      .then((adminData) => {
+        if (!adminData) {
+          navigate("/admin/login", { replace: true });
+          return;
+        }
+
+        setAdmin(adminData);
+        setAuthState("authenticated");
+      })
+      .catch((error) => {
+        if (error.name === "AbortError") return;
+
+        console.error("Admin session check failed:", error);
+        setAuthError(
+          error.message || "Unable to connect to the authentication service."
+        );
+        setAuthState("error");
+      });
+
+    return () => controller.abort();
+  }, [navigate]);
+
+  const handleRetry = async () => {
     setAuthState("checking");
     setAuthError("");
 
     try {
-      const response = await fetch(adminApiUrl("/api/admin/me"), {
-        method: "GET",
-        credentials: "include",
-        signal,
-      });
-      const data = await response.json().catch(() => null);
+      const adminData = await fetchAdminSession();
 
-      if (response.status === 401) {
+      if (!adminData) {
         navigate("/admin/login", { replace: true });
         return;
       }
-      if (!response.ok || !data?.success || !data?.admin) {
-        throw new Error(data?.error || "Could not verify your admin session.");
-      }
-      setAdmin(data.admin);
+
+      setAdmin(adminData);
       setAuthState("authenticated");
     } catch (error) {
-      if (error.name === "AbortError") return;
       console.error("Admin session check failed:", error);
-      setAuthError(error.message || "Unable to connect to the authentication service.");
+      setAuthError(
+        error.message || "Unable to connect to the authentication service."
+      );
       setAuthState("error");
     }
-  }, [navigate]);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    checkSession(controller.signal);
-    return () => controller.abort();
-  }, [checkSession]);
+  };
 
   const handleLogout = async () => {
     setLoggingOut(true);
@@ -87,7 +102,11 @@ export default function AdminLayout() {
         <section className="w-full max-w-md rounded-xl border border-stone-200 bg-white p-6">
           <h1 className="text-lg font-semibold">Unable to verify your session</h1>
           <p className="mt-2 text-sm leading-6 text-stone-600">{authError}</p>
-          <button type="button" onClick={() => checkSession()} className="mt-5 rounded-lg bg-stone-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-stone-700">
+          <button
+            type="button"
+            onClick={handleRetry}
+            className="mt-5 rounded-lg bg-stone-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-stone-700"
+          >
             Try again
           </button>
           <button type="button" onClick={() => navigate("/admin/login", { replace: true })} className="ml-3 text-sm font-medium text-stone-600 underline underline-offset-4">
