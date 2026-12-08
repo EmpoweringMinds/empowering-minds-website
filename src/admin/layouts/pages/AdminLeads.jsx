@@ -42,7 +42,7 @@ function LeadStatusControl({ lead, onChange, disabled = false, compact = false }
   return (
     <label className={compact ? "inline-flex items-center gap-2" : "flex flex-col gap-1.5"}>
       {!compact && (
-        <span className="text-xs font-medium text-stone-500">
+        <span className="text-xs font-medium text-[var(--color-text-secondary)]">
           Update status
         </span>
       )}
@@ -51,7 +51,7 @@ function LeadStatusControl({ lead, onChange, disabled = false, compact = false }
         value={lead.status}
         onChange={(event) => onChange(lead, event.target.value)}
         disabled={disabled}
-        className={`rounded-lg border border-stone-300 bg-white text-sm font-medium text-stone-800 outline-none transition focus:border-stone-500 focus:ring-2 focus:ring-stone-200 disabled:cursor-wait disabled:opacity-60 ${
+        className={`rounded-lg border border-[var(--color-taupe)] bg-[var(--color-background)] text-sm font-medium text-[var(--color-text-secondary)] outline-none transition focus:border-[var(--color-taupe)] focus:ring-2 focus:ring-[var(--color-taupe)]/40 disabled:cursor-wait disabled:opacity-60 ${
           compact ? "px-2.5 py-1.5" : "w-full px-3 py-2.5"
         }`}
       >
@@ -70,7 +70,7 @@ function LeadDetails({ lead }) {
     <div className="min-w-0 space-y-1">
       <p className="font-semibold text-stone-900">{lead.name}</p>
       <a
-        className="block break-all text-sm text-stone-600 underline-offset-2 hover:text-stone-950 hover:underline"
+        className="block break-all text-sm text-[var(--color-text-secondary)] underline-offset-2 hover:text-stone-950 hover:underline"
         href={`mailto:${lead.email}`}
       >
         {lead.email}
@@ -90,7 +90,7 @@ function LeadDetails({ lead }) {
 
 function LeadCard({ lead, onView, onStatusChange, updating }) {
   return (
-    <article className="rounded-xl border border-stone-200 bg-white p-4 shadow-sm">
+    <article className="rounded-xl border border-stone-200 bg-white p-4 shadow-sm academy-theme">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <LeadDetails lead={lead} />
         <LeadStatusControl
@@ -162,7 +162,7 @@ function LeadDetailPanel({ lead, onClose, onStatusChange, updating, statusError 
         role="dialog"
         aria-modal="true"
         aria-labelledby="lead-detail-title"
-        className="relative z-10 max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl sm:p-7"
+        className="relative z-10 max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl academy-theme sm:p-7"
       >
         <div className="flex items-start justify-between gap-4">
           <div>
@@ -430,7 +430,7 @@ export default function AdminLeads() {
   const hasFilters = Boolean(status || intent || search);
 
   return (
-    <section className="space-y-6">
+    <section className="space-y-6 academy-theme">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="text-xs font-semibold uppercase tracking-[0.16em] text-stone-500">

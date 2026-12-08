@@ -3,6 +3,7 @@ import { hashPassword, verifyPassword } from "./utils/password.mjs";
 const ALLOWED_ORIGINS = new Set([
   "http://localhost:5173",
   "https://www.theempoweringminds.com",
+  "https://cholesterol-worcester-lawyer-types.trycloudflare.com"
 ]);
 
 function getCorsHeaders(request) {
@@ -308,7 +309,7 @@ function createSessionCookie(token) {
     "Path=/",
     "HttpOnly",
     "Secure",
-    "SameSite=Lax",
+    "SameSite=None",
     `Max-Age=${ADMIN_SESSION_TTL_SECONDS}`,
   ].join("; ");
 }
@@ -319,7 +320,7 @@ function clearSessionCookie() {
     "Path=/",
     "HttpOnly",
     "Secure",
-    "SameSite=Lax",
+    "SameSite=None",
     "Max-Age=0",
     "Expires=Thu, 01 Jan 1970 00:00:00 GMT",
   ].join("; ");

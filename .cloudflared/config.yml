@@ -1,0 +1,9 @@
+tunnel: 498123e5-dec3-4e70-be0a-7100912ed111
+credentials-file: /home/<USER>/.cloudflared/498123e5-dec3-4e70-be0a-7100912ed111.json
+
+ingress:
+  - hostname: app.example.com
+    service: http://localhost:3000
+  - hostname: api.example.com
+    service: http://localhost:8000
+  - service: http_status:404

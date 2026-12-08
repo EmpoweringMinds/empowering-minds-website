@@ -4,10 +4,10 @@ import { adminApiUrl } from "../api";
 
 const navLinkClass = ({ isActive }) =>
   [
-    "block rounded-lg px-3 py-2 text-sm font-medium transition-colors",
+    "block rounded-lg px-3 py-2 text-sm font-medium transition-colors text-[var(--color-surface-warm)]",
     isActive
-      ? "bg-stone-900 text-white"
-      : "text-stone-600 hover:bg-stone-100 hover:text-stone-950",
+      ? "bg-[var(--color-secondary)] text-white"
+      : "text-stone-600 hover:bg-[var(--color-surface-warm)] hover:text-stone-950",
   ].join(" ");
 
 export default function AdminLayout() {
@@ -101,17 +101,17 @@ export default function AdminLayout() {
   if (authState !== "authenticated" || !admin) return null;
 
   return (
-    <div className="min-h-screen bg-stone-100 text-stone-900">
-      <header className="border-b border-stone-200 bg-white">
+    <div className="min-h-screen bg-[var(--color-surface-warm)] text-stone-900 academy-theme">
+      <header className="border-b border-stone-200 bg-surface">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-5 py-4 sm:px-8">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-stone-500">Empowering Minds</p>
-            <p className="mt-1 text-lg font-semibold">Admin portal</p>
-            <p className="mt-1 text-xs text-stone-500">Signed in as {admin.email} · {admin.role}</p>
+            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[var(--color-text-primary)]">Empowering Minds</p>
+            <p className="mt-1 text-lg font-semibold text-[var(--color-text-primary)]">Admin portal</p>
+            <p className="mt-1 text-xs text-[var(--color-text-muted)]">Signed in as {admin.email} · {admin.role}</p>
           </div>
           <div className="flex items-center gap-4">
-            <Link to="/" className="hidden text-sm font-medium text-stone-600 underline-offset-4 hover:text-stone-950 hover:underline sm:inline">View public website</Link>
-            <button type="button" onClick={handleLogout} disabled={loggingOut} className="rounded-lg border border-stone-300 px-3 py-2 text-sm font-medium text-stone-700 hover:bg-stone-100 disabled:cursor-wait disabled:opacity-60">
+            <Link to="/" className="hidden text-sm font-medium text-[var(--color-olive)] underline-offset-4 hover:text-[var(--color-text-muted)] hover:underline sm:inline">View public website</Link>
+            <button type="button" onClick={handleLogout} disabled={loggingOut} className="rounded-lg border border-[var(--color-soft-accent)] px-3 py-2 text-sm font-medium text-[var(--color-text-secondary)] hover:bg-[var(--color-blush)] disabled:cursor-wait disabled:opacity-60">
               {loggingOut ? "Signing out..." : "Sign out"}
             </button>
           </div>
@@ -120,9 +120,9 @@ export default function AdminLayout() {
 
       {authError && <div role="alert" className="mx-auto mt-4 max-w-7xl px-5 text-sm text-red-700 sm:px-8">{authError}</div>}
 
-      <div className="mx-auto grid max-w-7xl gap-6 px-5 py-6 sm:px-8 md:grid-cols-[210px_minmax(0,1fr)] md:py-8">
-        <aside className="rounded-xl border border-stone-200 bg-white p-3">
-          <p className="px-3 pb-2 pt-1 text-xs font-semibold uppercase tracking-wider text-stone-400">Workspace</p>
+      <div className="mx-auto grid max-w-7xl gap-6 px-5 py-6 sm:px-8 md:grid-cols-[210px_minmax(0,1fr)] md:py-8 academy-theme">
+        <aside className="rounded-xl border border-stone-200 bg-[var(--color-primary)] p-3">
+          <p className="px-3 pb-2 pt-1 text-xs font-semibold uppercase tracking-wider text-[var(--color-background)]">Workspace</p>
           <nav aria-label="Admin navigation" className="space-y-1">
             <NavLink to="/admin" end className={navLinkClass}>Overview</NavLink>
             <NavLink to="/admin/leads" className={navLinkClass}>Leads</NavLink>

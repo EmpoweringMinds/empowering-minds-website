@@ -58,11 +58,11 @@ export default function AdminLogin() {
   };
 
   return (
-    <main className="grid min-h-screen place-items-center bg-stone-100 px-5 py-12 text-stone-900">
-      <section className="w-full max-w-md rounded-2xl border border-stone-200 bg-white p-7 shadow-sm sm:p-9">
-        <Link to="/" className="text-xs font-semibold uppercase tracking-[0.18em] text-stone-500 hover:text-stone-800">Empowering Minds</Link>
+    <main className="grid min-h-screen place-items-center bg-[var(--color-soft-accent)] px-5 py-12 text-stone-900 academy-theme">
+      <section className="w-full max-w-md rounded-2xl border border-stone-200 bg-[var(--color-background)] p-7 shadow-sm sm:p-9">
+        <Link to="/" className="text-xs font-semibold uppercase tracking-[0.18em] text-[var(--color-olive)] hover:text-[var(--color-text-secondary)]">Empowering Minds</Link>
         <h1 className="mt-8 text-2xl font-semibold tracking-tight">Admin sign in</h1>
-        <p className="mt-2 text-sm leading-6 text-stone-600">Sign in to manage enquiries and access the administration workspace.</p>
+        <p className="mt-2 text-sm leading-6 text-[var(--color-text-muted)]">Sign in to manage enquiries and access the administration workspace.</p>
 
         <form onSubmit={handleSubmit} className="mt-7 space-y-5">
           <div>
@@ -74,7 +74,7 @@ export default function AdminLogin() {
             <input id="admin-password" name="password" type="password" autoComplete="current-password" required value={password} onChange={(event) => setPassword(event.target.value)} className="w-full rounded-lg border border-stone-300 px-3 py-3 text-sm outline-none transition focus:border-stone-600 focus:ring-2 focus:ring-stone-200" />
           </div>
           {error && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-sm leading-5 text-red-700">{error}</p>}
-          <button type="submit" disabled={submitting} className="w-full rounded-lg bg-stone-900 px-4 py-3 text-sm font-semibold text-white transition hover:bg-stone-700 disabled:cursor-wait disabled:opacity-60">
+          <button type="submit" disabled={submitting} className="w-full rounded-lg bg-[var(--color-olive)] px-4 py-3 text-sm font-semibold text-white transition hover:bg-stone-700 disabled:cursor-wait disabled:opacity-60">
             {submitting ? "Signing in..." : "Sign in"}
           </button>
         </form>
