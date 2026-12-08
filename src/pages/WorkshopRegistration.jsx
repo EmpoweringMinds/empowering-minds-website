@@ -3,7 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { useWorkshops } from "../cms/useWorkshops";
 
 const API_BASE_URL =
-  import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8787" || "https://spoke-increasingly-scoop-simon.trycloudflare.com";
+  import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8787";
 
 function formatDate(dateString) {
   if (!dateString) return "";
