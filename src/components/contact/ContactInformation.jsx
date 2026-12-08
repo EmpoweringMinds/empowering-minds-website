@@ -4,13 +4,15 @@ import { Mail, MapPin, Phone } from "lucide-react";
 export default function ContactInformation({ data, contact }) {
   const address = contact?.address;
 
-  const addressLines = [
-    address?.streetAddress,
+  const addressText = [
+  address?.streetAddress,
+  [
     address?.addressLocality,
     address?.addressRegion,
     address?.postalCode,
-    address?.addressCountry,
-  ].filter(Boolean);
+  ].filter(Boolean).join(", "),
+  address?.addressCountry,
+  ].filter(Boolean).join(", ");
   const contactMethods = [
     {
       label: "Call us",
@@ -30,7 +32,7 @@ export default function ContactInformation({ data, contact }) {
       label: "Visit us",
       icon: MapPin,
       tone: "bg-[var(--color-primary)]/70 text-white",
-      content: addressLines,
+      content: addressText ? [addressText] : [],
       type: "address",
     },
   ];

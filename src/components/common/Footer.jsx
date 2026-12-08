@@ -218,13 +218,15 @@ export default function Footer({ data, loading = false }) {
   const phones = contact?.phoneNumber ?? [];
   const address = contact?.address;
 
-  const addressLines = [
-    address?.streetAddress,
+  const addressText = [
+  address?.streetAddress,
+  [
     address?.addressLocality,
     address?.addressRegion,
     address?.postalCode,
-    address?.addressCountry,
-  ].filter(Boolean);
+  ].filter(Boolean).join(", "),
+  address?.addressCountry,
+  ].filter(Boolean).join(", ");
 
   return (
     <footer className="academy-theme bg-[var(--color-surface-warm)]">
@@ -425,7 +427,7 @@ export default function Footer({ data, loading = false }) {
                 </div>
               )}
 
-              {addressLines.length > 0 && (
+              {addressText && (
                 <div className="flex items-start gap-3">
                   <MapPin
                     size={18}
@@ -434,9 +436,7 @@ export default function Footer({ data, loading = false }) {
                   />
 
                   <address className="not-italic">
-                    {addressLines.map((line, index) => (
-                      <div key={`${line}-${index}`}>{line}</div>
-                    ))}
+                    {addressText}
                   </address>
                 </div>
               )}
