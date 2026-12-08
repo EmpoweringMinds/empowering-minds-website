@@ -106,11 +106,22 @@ export default function Navbar({data}) {
         academy-theme
       "
     >
+      <div className="border-b border-[var(--color-border-soft)]/70">
+        <div className="mx-auto flex h-6 max-w-7xl items-center justify-end px-4 sm:px-6 lg:px-8">
+          <Link
+            to="/admin/login"
+            className="text-[11px] font-semibold tracking-wide text-[var(--color-text-secondary)] transition-colors hover:text-[var(--color-primary)]"
+          >
+            Admin Sign In
+          </Link>
+        </div>
+      </div>
+
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <nav
           aria-label="Main navigation"
           className="
-            flex min-h-[82px]
+            flex min-h-[58px]
             items-center justify-between
             gap-5
           "
